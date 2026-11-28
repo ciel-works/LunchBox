@@ -43,6 +43,7 @@ internal sealed class TrayMenu : IDisposable
     public event Action<LayoutSnapshot>? LayoutDeleteRequested;
     public event Action? OpenLayoutSettingsRequested;
     public event Action? CalendarRequested;
+    public event Action? KidsLockRequested;
     public event Action<bool>? NotifyPlaceToggled;
 
     public event Action? ClipsChanged;
@@ -260,6 +261,8 @@ internal sealed class TrayMenu : IDisposable
 
         if (settings.CalendarEnabled)
             _menu.Items.Add("年度カレンダー", null, (_, _) => CalendarRequested?.Invoke());
+        if (settings.KidsLockEnabled && settings.KidsLockHotKeyVirtualKey != 0)
+            _menu.Items.Add($"キッズロック（解除：{HotKeyText.Format(settings.KidsLockHotKeyModifiers, settings.KidsLockHotKeyVirtualKey)} を続けて {KidsLock.UnlockPresses} 回）", null, (_, _) => KidsLockRequested?.Invoke());
         {
             bool on = settings.NotifyPlaceEnabled;
             var np = new ToolStripMenuItem("通知を別のモニタに出す") { Checked = on };

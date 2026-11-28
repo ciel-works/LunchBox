@@ -27,6 +27,8 @@ public sealed class MouseGestureService : IDisposable
         public required int StartDistance { get; init; }
         public required int StrokeDistance { get; init; }
         public required HashSet<string> Exclude { get; init; }
+        public required bool DisableOnExplorer { get; init; }
+        public required uint ExplorerBypass { get; init; }
     }
     private volatile Config? _config;
 
@@ -67,6 +69,8 @@ public sealed class MouseGestureService : IDisposable
             StartDistance = Math.Clamp(settings.GestureStartDistance, SwitcherSettings.MinGestureDistance, SwitcherSettings.MaxGestureDistance),
             StrokeDistance = Math.Clamp(settings.GestureStrokeDistance, SwitcherSettings.MinGestureDistance, SwitcherSettings.MaxGestureDistance),
             Exclude = new HashSet<string>(settings.GestureExcludeProcesses, StringComparer.OrdinalIgnoreCase),
+            DisableOnExplorer = settings.GestureDisableOnExplorer,
+            ExplorerBypass = settings.GestureExplorerBypassModifiers,
         };
 
         if (settings.MouseGestureEnabled && _config.Bindings.Length > 0)
@@ -235,6 +239,17 @@ public sealed class MouseGestureService : IDisposable
 
         IntPtr under = WindowFromPoint(pt);
         IntPtr root = under == IntPtr.Zero ? IntPtr.Zero : GetAncestor(under, GA_ROOT);
+
+        // エクスプローラー（フォルダ・デスクトップ・タスクバー）の上：設定でいつも通すか、指定のキーを押している間だけ通す。
+        // 右ボタンを預かると、ファイルの右ドラッグ（ここに移動／コピー）ができないため（11/25）
+        if (cfg.DisableOnExplorer || cfg.ExplorerBypass != 0)
+        {
+            bool bypassHeld = cfg.ExplorerBypass != 0 && (mods & cfg.ExplorerBypass) == cfg.ExplorerBypass;
+            // 判定はカーソルの下だけ（前面がエクスプローラーでも、他のアプリの上ならジェスチャを使える）
+            if ((cfg.DisableOnExplorer || bypassHeld) && IsExplorer(root))
+                return false;
+        }
+
         if (cfg.Exclude.Count > 0
             && (IsExcluded(root, cfg) || IsExcluded(SwNative.GetForegroundWindow(), cfg)))
             return false;
@@ -384,6 +399,13 @@ public sealed class MouseGestureService : IDisposable
         if (pid == 0) return false;
         string name = ProcessNameOf(pid);
         return name.Length > 0 && cfg.Exclude.Contains(name);
+    }
+
+    private bool IsExplorer(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        SwNative.GetWindowThreadProcessId(hwnd, out uint pid);
+        return pid != 0 && string.Equals(ProcessNameOf(pid), "explorer", StringComparison.OrdinalIgnoreCase);
     }
 
     private string ProcessNameOf(uint pid)

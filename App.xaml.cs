@@ -96,6 +96,7 @@ public partial class App : Application
             Settings.Save();
         }
 
+        ApplyInstallerStartupChoice();
         StartupManager.Apply(Settings.StartWithWindows, Settings.RunElevated);
 
         // 統合後は FrontSwitcher を使わないので、その自動起動タスクを片付ける（管理者で動いているときに 1 回だけ）
@@ -113,6 +114,7 @@ public partial class App : Application
         InitSwitcher();
         InitLayouts();
         InitCalendar();
+        InitKidsLock();
         InitNotifyPlacer();
         StartLinkCheck();
         InitHistoryCollection();
@@ -268,7 +270,11 @@ public partial class App : Application
 
     private void ApplyNotifyPlacer()
     {
-        try { _notifyPlacer?.Apply(Settings.NotifyPlaceEnabled, Settings.NotifyPlaceMode, Settings.NotifyPlaceMonitor); }
+        try
+        {
+            if (_notifyPlacer is not null) _notifyPlacer.MoveLine = Settings.NotifyPlaceLine;
+            _notifyPlacer?.Apply(Settings.NotifyPlaceEnabled, Settings.NotifyPlaceMode, Settings.NotifyPlaceMonitor);
+        }
         catch (Exception ex) { Logger.Log("通知の表示先の設定に失敗: " + ex.Message); }
     }
 
@@ -332,6 +338,77 @@ public partial class App : Application
             catch (Exception ex) { Logger.Log("祝日データの更新に失敗: " + ex.Message); }
         };
         _holidayTimer.Start();
+    }
+
+    /// <summary>
+    /// インストーラの「Windows の起動時に自動で起動する」の選択を、設定に取り込む（インストール／更新のたびに 1 回だけ）。
+    /// インストーラは HKCU\Software\LunchBox の InstallStartup に 1（する）か 0（しない）を書く。読んだら消す。
+    /// これをしないと、設定の既定（自動起動しない）で、インストーラが付けたスタートアップ登録を起動時に消してしまう。
+    /// </summary>
+    private void ApplyInstallerStartupChoice()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\LunchBox", writable: true);
+            if (key?.GetValue("InstallStartup") is not int choice) return;
+            key.DeleteValue("InstallStartup", throwOnMissingValue: false);
+            bool on = choice != 0;
+            Logger.Log($"インストーラの選択を取り込み：Windows の起動時に自動で起動＝{on}（それまでの設定＝{Settings.StartWithWindows}）");
+            if (Settings.StartWithWindows != on) { Settings.StartWithWindows = on; Settings.Save(); }
+        }
+        catch (Exception ex) { Logger.Log("インストーラの選択を読めませんでした: " + ex.Message); }
+    }
+
+    // ---------- キッズロック ----------
+
+    private KidsLock? _kidsLock;
+    private HotKeyService? _kidsLockHotKey;
+    /// <summary>設定画面に出す：ホットキーの登録結果</summary>
+    public string KidsLockHotKeyStatus { get; private set; } = "";
+
+    private void InitKidsLock()
+    {
+        _kidsLock = new KidsLock();
+        _kidsLockHotKey = new HotKeyService(0xB007);
+        // ロック中はキーをすべて止めているので、ここに来るのは「開始」のときだけ（解除は KidsLock の中で受ける）
+        _kidsLockHotKey.HotKeyPressed += () => StartKidsLock();
+        if (_menu is not null)
+        {
+            _menu.KidsLockRequested += () =>
+            {
+                // メニューが閉じきってから出す
+                var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+                t.Tick += (_, _) => { t.Stop(); StartKidsLock(); };
+                t.Start();
+            };
+        }
+        ApplyKidsLockSettings();
+    }
+
+    /// <summary>キッズロックを始める（設定画面の「ためす」からも呼ぶ）</summary>
+    public void StartKidsLock()
+    {
+        if (_kidsLock is null || !Settings.KidsLockEnabled || _kidsLock.IsLocked) return;
+        _kidsLock.UnlockModifiers = Settings.KidsLockHotKeyModifiers;
+        _kidsLock.UnlockVirtualKey = Settings.KidsLockHotKeyVirtualKey;
+        _kidsLock.ShowHint = Settings.KidsLockShowHint;
+        _kidsLock.Lock();
+    }
+
+    private void ApplyKidsLockSettings()
+    {
+        if (_kidsLockHotKey is null) return;
+        _kidsLockHotKey.Unregister();
+        if (!Settings.KidsLockEnabled) { KidsLockHotKeyStatus = ""; return; }
+        if (Settings.KidsLockHotKeyVirtualKey == 0) { KidsLockHotKeyStatus = "キーが未設定です（解除できなくなるので、開始もできません）"; return; }
+        string key = HotKeyText.Format(Settings.KidsLockHotKeyModifiers, Settings.KidsLockHotKeyVirtualKey);
+        if (_kidsLockHotKey.Register(Settings.KidsLockHotKeyModifiers, Settings.KidsLockHotKeyVirtualKey))
+            KidsLockHotKeyStatus = $"{key} を登録済み";
+        else
+        {
+            KidsLockHotKeyStatus = $"{key} を登録できませんでした（他で使用中）。メニューからは開始でき、解除はこのキーで行えます";
+            Logger.Log("キッズロック: ホットキー " + KidsLockHotKeyStatus);
+        }
     }
 
     private void ApplyCalendarSettings()
@@ -831,6 +908,7 @@ public partial class App : Application
         RegisterCurrentHotKey();
         ApplyLayoutSettings();
         ApplyCalendarSettings();
+        ApplyKidsLockSettings();
         ApplyNotifyPlacer();
         StartLinkCheck();
         IconCache.ChromeProfile = Settings.ChromeProfile;
@@ -936,6 +1014,8 @@ public partial class App : Application
         _holidayTimer?.Stop();
         _calendarHotKey?.Dispose();
         try { _calendarWindow?.Dispose(); } catch { }
+        _kidsLockHotKey?.Dispose();
+        _kidsLock?.Dispose();
         _layoutRestoreHotKey?.Dispose();
         _layoutRecallHotKey?.Dispose();
         _layouts?.Dispose();

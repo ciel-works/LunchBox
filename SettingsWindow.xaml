@@ -230,6 +230,7 @@
                         <TextBlock Text="モニタ" Width="90" VerticalAlignment="Center"/>
                         <ComboBox x:Name="NotifyMonitorBox" Width="280" Height="26" DisplayMemberPath="Label"/>
                     </StackPanel>
+                    <CheckBox x:Name="NotifyLineBox" Margin="20,10,0,0" Content="LINE の通知も同じモニタに出す（LINE は Windows の通知を使わず、自前で出しているため別扱い）"/>
                     <TextBlock x:Name="NotifyStatusText" Margin="20,12,0,0" TextWrapping="Wrap"/>
                     <TextBlock Margin="20,12,0,0" Foreground="Gray" TextWrapping="Wrap"
                                Text="・位置はモニタの右下です（タスクバーには重ねません）。&#10;・指定したモニタが外れているときは、メインモニタに出します。&#10;・オフにしたとき・LunchBox を終了したときは、メインモニタの元の位置へ戻します。&#10;・「マウスカーソル」「前面のウインドウ」は、カーソルや前面のウインドウが別のモニタへ移ったときに付いていきます。&#10;・Windows の内部の仕組みを使っているため、Windows の更新で使えなくなることがあります。うまく動かせないときは自動で止まり、通知はメインモニタに出ます。&#10;・トレイのメニュー「通知を別のモニタに出す」でもオン・オフを切り替えられます。"/>
@@ -304,6 +305,24 @@
             </TabItem>
 
             <!-- ===== クリップボード ===== -->
+            <TabItem Header="キッズロック">
+                <StackPanel Margin="14">
+                    <CheckBox x:Name="KidsEnabledBox" Content="キッズロックを使う（子どもが触っても、キーボードとマウスの操作が PC に届かない画面）"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <TextBlock Text="開始・解除のキー" Width="130" VerticalAlignment="Center"/>
+                        <TextBox x:Name="KidsKeyBox" Width="200" Height="26" VerticalContentAlignment="Center" IsReadOnly="True"
+                                 InputMethod.IsInputMethodEnabled="False"
+                                 GotFocus="KidsKeyBox_GotFocus" LostFocus="KidsKeyBox_LostFocus" PreviewKeyDown="KidsKeyBox_PreviewKeyDown"/>
+                        <Button Content="既定に戻す" Width="90" Height="26" Margin="8,0,0,0" Click="KidsKeyReset_Click"/>
+                    </StackPanel>
+                    <TextBlock x:Name="KidsKeyStatusText" Margin="130,4,0,0" Foreground="Gray" TextWrapping="Wrap"/>
+                    <CheckBox x:Name="KidsHintBox" Margin="0,12,0,0" Content="ロック画面の下に、解除のキーを小さく表示する（オフにすると画面には出しません）"/>
+                    <Button Content="保存済みの設定で、いま開始する" Width="230" Height="28" Margin="0,14,0,0" HorizontalAlignment="Left" Click="KidsStart_Click"/>
+                    <TextBlock Margin="0,14,0,0" Foreground="Gray" TextWrapping="Wrap"
+                               Text="・開始はこのキーを 1 回、解除は同じキーを続けて 3 回押します（偶然 1 回押されても外れないようにするため）。Ctrl・Shift などは押したままでも、毎回押し直しても構いません。あいだに別のキーを押す・2 秒以上あけると数え直しです。&#10;・トレイのメニュー「キッズロック」からも開始できます。&#10;・ロック中は、Shift を 5 回押すと出る「固定キー機能」などの呼び出しを止めます（解除すると元に戻します）。&#10;・つながっているモニタをすべて覆います。押したキーの名前とマウスのボタン名が出て、左ボタンを押したまま動かすとお絵かきができます。&#10;・Delete・BackSpace・Esc でお絵かきを消します。&#10;・Ctrl+Alt+Delete、電源ボタン、タッチパッドの 3 本指・4 本指の操作は Windows の仕様で止められません。&#10;・解除のキーを忘れたときは、Ctrl+Alt+Delete からサインアウトするか、タスクマネージャーで LunchBox を終了してください。&#10;・キーは 2 つ以上の修飾キー（Ctrl・Alt・Shift・Win）との組み合わせにしてください（子どもが偶然押しにくくするため）。"/>
+                </StackPanel>
+            </TabItem>
+
             <TabItem Header="クリップボード" x:Name="ClipTab">
                 <Grid Margin="10">
                     <Grid.ColumnDefinitions>

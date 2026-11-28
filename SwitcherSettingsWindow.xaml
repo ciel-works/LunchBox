@@ -232,6 +232,26 @@
                             </StackPanel>
                         </GroupBox>
 
+                        <GroupBox Header="エクスプローラーの上（フォルダのウインドウ・デスクトップ・タスクバー）" Padding="10" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="ジェスチャは右ボタンの操作を預かるため、そのままではファイルを右ボタンでドラッグして移動・コピーすることができません。エクスプローラーの上での扱いを選べます。"
+                                           Foreground="#555" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                <CheckBox x:Name="ExplorerDisableCheck" Content="エクスプローラーの上ではジェスチャを使わない（右ドラッグがいつでも使える）"
+                                          Margin="0,0,0,8" Checked="ExplorerDisableCheck_Changed" Unchecked="ExplorerDisableCheck_Changed"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="このキーを押している間はジェスチャを使わない" VerticalAlignment="Center" Foreground="#555" Margin="0,0,8,0"/>
+                                    <ComboBox x:Name="ExplorerBypassCombo" Width="110" Height="28" VerticalContentAlignment="Center">
+                                        <ComboBoxItem Content="なし" Tag="0"/>
+                                        <ComboBoxItem Content="Shift" Tag="4"/>
+                                        <ComboBoxItem Content="Ctrl" Tag="2"/>
+                                        <ComboBoxItem Content="Alt" Tag="1"/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <TextBlock Text="上のチェックを外しているときに使います。エクスプローラーの上で、このキーを押しながら右ボタンを使うと、普通の右クリック・右ドラッグになります。同じキーのジェスチャが登録されていても、エクスプローラーの上ではこちらを優先します。"
+                                           Foreground="#888" FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </GroupBox>
+
                         <GroupBox Header="除外アプリ（最大20件）" Padding="10">
                             <StackPanel>
                                 <TextBlock Text="ここに登録したアプリが前面、またはカーソルの下にあるときはジェスチャを使わず、右ボタンをそのまま通します（ゲーム・リモートデスクトップ・CADなど）。"

@@ -54,6 +54,11 @@ public partial class SwitcherSettingsWindow : Window
         GestureStrokeBox.Text = settings.GestureStrokeDistance.ToString();
         foreach (var n in settings.GestureExcludeProcesses)
             GestureExcludeListBox.Items.Add(n);
+        ExplorerDisableCheck.IsChecked = settings.GestureDisableOnExplorer;
+        ExplorerBypassCombo.SelectedIndex = 0;
+        foreach (ComboBoxItem item in ExplorerBypassCombo.Items)
+            if ((item.Tag as string) == settings.GestureExplorerBypassModifiers.ToString()) { ExplorerBypassCombo.SelectedItem = item; break; }
+        ExplorerBypassCombo.IsEnabled = !settings.GestureDisableOnExplorer;
         UpdateGesturePatternText();
     }
 
@@ -128,6 +133,12 @@ public partial class SwitcherSettingsWindow : Window
         await CaptureProcessIntoAsync(CaptureExcludeButton, GestureExcludeListBox, SwitcherSettings.MaxGestureExclude);
 
     private void RemoveExcludeButton_Click(object sender, RoutedEventArgs e) => RemoveSelected(GestureExcludeListBox);
+
+    private void ExplorerDisableCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        // いつも使わない設定なら、キーの指定は意味がないので選べなくする
+        if (ExplorerBypassCombo is not null) ExplorerBypassCombo.IsEnabled = ExplorerDisableCheck.IsChecked != true;
+    }
 
     /// <summary>距離の入力欄を検証する。範囲外なら null。</summary>
     private static int? ParseDistance(string text)
@@ -399,6 +410,9 @@ public partial class SwitcherSettingsWindow : Window
         _settings.GestureStartDistance = startDist.Value;
         _settings.GestureStrokeDistance = strokeDist.Value;
         _settings.GestureExcludeProcesses = GestureExcludeListBox.Items.Cast<string>().ToList();
+        _settings.GestureDisableOnExplorer = ExplorerDisableCheck.IsChecked == true;
+        _settings.GestureExplorerBypassModifiers =
+            ExplorerBypassCombo.SelectedItem is ComboBoxItem { Tag: string tag } && uint.TryParse(tag, out uint bypass) ? bypass : 0;
 
         SettingsSaved?.Invoke(_settings);
         Close();

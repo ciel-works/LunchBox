@@ -44,6 +44,22 @@ internal sealed class NotificationPlacer : IDisposable
     private bool _homeKnown;
     private string _lastLoggedStatus = "";
 
+    // ---- LINE の通知（11/26）----
+    // LINE（デスクトップ版）は Windows の通知を使わず、自前の小さなウインドウ（Qt のツールチップ型・最前面・持ち主なし）を
+    // メインモニタの右下に下からせり上げて出す。位置は LINE が毎回メインモニタの座標で決めるので、出るたび・動くたびに
+    // 表示先モニタの同じ位置（右下からの距離が同じ）へずらす。
+    /// <summary>LINE の通知も表示先のモニタへ移す</summary>
+    public bool MoveLine { get; set; } = true;
+    private IntPtr _showHook, _lineHook;
+    private readonly N.WinEventProc _showProc, _lineProc;
+    private IntPtr _lineHwnd;
+    private uint _linePid;
+    private readonly Dictionary<uint, bool> _lineProcCache = new();
+    private readonly Queue<long> _lineMoves = new();
+    private long _linePausedUntil;
+    private bool _lineLogged;
+    private readonly StringBuilder _nameBuf = new(260);
+
     /// <summary>設定画面に出す状態</summary>
     public string Status { get; private set; } = "オフ（Windows の位置のまま）";
     /// <summary>失敗が続いて自動で止めた</summary>
@@ -56,6 +72,8 @@ internal sealed class NotificationPlacer : IDisposable
     {
         _locProc = OnLocationChange;
         _fgProc = OnForeground;
+        _showProc = OnAnyShow;
+        _lineProc = OnLineLocation;
         _periodic = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
         _periodic.Tick += (_, _) => Place("定期確認");
         _cursorTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
@@ -112,6 +130,118 @@ internal sealed class NotificationPlacer : IDisposable
                 _fgHook = N.SetWinEventHook(N.EVENT_SYSTEM_FOREGROUND, N.EVENT_SYSTEM_MOVESIZEEND, IntPtr.Zero, _fgProc, 0, 0, N.WINEVENT_OUTOFCONTEXT | N.WINEVENT_SKIPOWNPROCESS);
         }
         else Unhook(ref _fgHook);
+
+        if (MoveLine)
+        {
+            // 「ウインドウが表示された」だけを全体から受ける（位置の変化まで全体から受けると量が多すぎる）。
+            // LINE の通知を見つけたら、そのプロセスに限って位置の変化を受ける
+            if (_showHook == IntPtr.Zero)
+                _showHook = N.SetWinEventHook(N.EVENT_OBJECT_SHOW, N.EVENT_OBJECT_SHOW, IntPtr.Zero, _showProc, 0, 0, N.WINEVENT_OUTOFCONTEXT | N.WINEVENT_SKIPOWNPROCESS);
+        }
+        else StopLine();
+    }
+
+    private void StopLine()
+    {
+        Unhook(ref _showHook);
+        Unhook(ref _lineHook);
+        _lineHwnd = IntPtr.Zero;
+        _linePid = 0;
+        _lineProcCache.Clear();
+    }
+
+    private void OnAnyShow(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
+    {
+        if (idObject != 0 || idChild != 0 || hwnd == IntPtr.Zero) return;
+        if (!IsLinePopup(hwnd, out uint pid)) return;
+        _lineHwnd = hwnd;
+        if (pid != _linePid || _lineHook == IntPtr.Zero)
+        {
+            Unhook(ref _lineHook);
+            _lineHook = N.SetWinEventHook(N.EVENT_OBJECT_LOCATIONCHANGE, N.EVENT_OBJECT_LOCATIONCHANGE, IntPtr.Zero, _lineProc, pid, 0, N.WINEVENT_OUTOFCONTEXT);
+            _linePid = pid;
+        }
+        ShiftLine(hwnd);
+    }
+
+    private void OnLineLocation(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
+    {
+        if (idObject != 0 || idChild != 0) return;
+        // せり上がりの途中は LINE が 1 こまごとにメインモニタの座標へ置き直すので、そのたびにずらす
+        if (hwnd == _lineHwnd || IsLinePopup(hwnd, out _)) { _lineHwnd = hwnd; ShiftLine(hwnd); }
+    }
+
+    /// <summary>LINE の通知のウインドウか（Qt のツールチップ型・最前面・持ち主なし・ある程度の大きさ・LINE.exe）</summary>
+    private bool IsLinePopup(IntPtr h, out uint pid)
+    {
+        pid = 0;
+        _nameBuf.Clear();
+        if (N.GetClassName(h, _nameBuf, _nameBuf.Capacity) <= 0) return false;
+        // 例：Qt663QWindowToolTipSaveBits（数字は Qt の版で変わる）
+        if (_nameBuf.Length < 10 || _nameBuf[0] != 'Q' || _nameBuf[1] != 't' || !_nameBuf.ToString().Contains("ToolTip", StringComparison.Ordinal)) return false;
+        if (N.GetWindow(h, N.GW_OWNER) != IntPtr.Zero) return false;                 // 持ち主あり＝マウスを乗せたときの説明
+        if ((N.GetWindowLong(h, N.GWL_EXSTYLE) & N.WS_EX_TOPMOST) == 0) return false;
+        if (!N.GetWindowRect(h, out var r) || r.Right - r.Left < 200 || r.Bottom - r.Top < 40) return false;
+        N.GetWindowThreadProcessId(h, out pid);
+        if (pid == 0) return false;
+        if (!_lineProcCache.TryGetValue(pid, out bool isLine))
+        {
+            isLine = false;
+            IntPtr hp = N.OpenProcess(N.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+            if (hp != IntPtr.Zero)
+            {
+                try
+                {
+                    var sb = new StringBuilder(520);
+                    int size = sb.Capacity;
+                    isLine = N.QueryFullProcessImageName(hp, 0, sb, ref size) && sb.ToString().EndsWith("\\LINE.exe", StringComparison.OrdinalIgnoreCase);
+                }
+                finally { N.CloseHandle(hp); }
+            }
+            if (_lineProcCache.Count > 64) _lineProcCache.Clear();
+            _lineProcCache[pid] = isLine;
+        }
+        return isLine;
+    }
+
+    /// <summary>メインモニタに出ている LINE の通知を、表示先モニタの同じ位置（右下からの距離が同じ）へずらす</summary>
+    private void ShiftLine(IntPtr h)
+    {
+        if (!_enabled || AutoStopped || !MoveLine) return;
+        long now = Environment.TickCount64;
+        if (now < _linePausedUntil) return;
+        try
+        {
+            if (!N.IsWindowVisible(h) || !N.GetWindowRect(h, out var r)) return;
+            var mons = Monitors();
+            var primary = mons.FirstOrDefault(m => m.Primary);
+            if (primary.Handle == IntPtr.Zero) return;
+            // まだメインモニタにあるときだけ動かす（動かした後のものには触らない）
+            int cx = (r.Left + r.Right) / 2, cy = (r.Top + r.Bottom) / 2;
+            if (cx < primary.Bounds.Left || cx >= primary.Bounds.Right || cy < primary.Bounds.Top || cy >= primary.Bounds.Bottom) return;
+            var target = PickTarget(mons, IntPtr.Zero);
+            if (target is null || target.Value.Primary) return;
+            var t = target.Value;
+
+            // LINE が位置を戻し続ける場合に備えて回数を数える（せり上がりは 10 こま前後。多すぎたらしばらく休む）
+            while (_lineMoves.Count > 0 && now - _lineMoves.Peek() > 10000) _lineMoves.Dequeue();
+            _lineMoves.Enqueue(now);
+            if (_lineMoves.Count > 300)
+            {
+                _linePausedUntil = now + 60000;
+                _lineMoves.Clear();
+                Logger.Log("通知: LINE の通知が位置を戻し続けるので、1 分間は動かしません");
+                return;
+            }
+            int x = r.Left + (t.Work.Right - primary.Work.Right), y = r.Top + (t.Work.Bottom - primary.Work.Bottom);
+            Move(h, x, y);
+            if (!_lineLogged) { _lineLogged = true; Logger.Log($"通知: LINE の通知も {t.Label} へ移しています（{r.Left},{r.Top}）→（{x},{y}）（以後は記録しません）"); }
+        }
+        catch (Exception ex)
+        {
+            _linePausedUntil = now + 60000;
+            Logger.Log("通知: LINE の通知の移動でエラー: " + ex.Message);
+        }
     }
 
     private void Stop()
@@ -126,6 +256,7 @@ internal sealed class NotificationPlacer : IDisposable
         _periodic.Stop(); _cursorTimer.Stop(); _delay.Stop(); _watch.Stop();
         Unhook(ref _locHook);
         Unhook(ref _fgHook);
+        StopLine();
         _hookPid = 0;
     }
 
@@ -241,7 +372,14 @@ internal sealed class NotificationPlacer : IDisposable
     /// </summary>
     private void Watch()
     {
-        if (!_enabled || AutoStopped || _delay.IsEnabled) return;
+        if (!_enabled || AutoStopped) return;
+        // LINE の通知：知らせを取りこぼしても、表示中でメインモニタに残っていたらずらす
+        if (MoveLine && _lineHwnd != IntPtr.Zero)
+        {
+            if (!N.IsWindow(_lineHwnd)) _lineHwnd = IntPtr.Zero;
+            else if (N.IsWindowVisible(_lineHwnd)) ShiftLine(_lineHwnd);
+        }
+        if (_delay.IsEnabled) return;
         if (_hwnd == IntPtr.Zero || !N.IsWindow(_hwnd) || !N.GetWindowRect(_hwnd, out var r)) return;
         if (r.Left == _seen.Left && r.Top == _seen.Top && r.Right == _seen.Right && r.Bottom == _seen.Bottom) return;
         _seen = r;
@@ -494,7 +632,13 @@ internal sealed class NotificationPlacer : IDisposable
 
     private static class N
     {
-        public const uint EVENT_SYSTEM_FOREGROUND = 0x0003, EVENT_SYSTEM_MOVESIZEEND = 0x000B, EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
+        public const uint EVENT_SYSTEM_FOREGROUND = 0x0003, EVENT_SYSTEM_MOVESIZEEND = 0x000B, EVENT_OBJECT_LOCATIONCHANGE = 0x800B, EVENT_OBJECT_SHOW = 0x8002;
+        public const uint GW_OWNER = 4;
+        public const int GWL_EXSTYLE = -20, WS_EX_TOPMOST = 0x8;
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+        [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
+        [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int index);
+        [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
         public const uint WINEVENT_OUTOFCONTEXT = 0, WINEVENT_SKIPOWNPROCESS = 2;
         public const uint SWP_NOSIZE = 1, SWP_NOZORDER = 4, SWP_NOACTIVATE = 0x10;
         public const uint MONITOR_DEFAULTTONEAREST = 2;

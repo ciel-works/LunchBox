@@ -41,6 +41,16 @@ public sealed class SwitcherSettings
     public const int MaxGestureDistance = 300;
     public List<string> GestureExcludeProcesses { get; set; } = new();
     public const int MaxGestureExclude = 20;
+    /// <summary>
+    /// エクスプローラー（フォルダのウインドウ・デスクトップ・タスクバー）の上ではジェスチャを使わない（11/25）。
+    /// ジェスチャは右ボタンの押下を預かるので、オンにしないとファイルの右ドラッグができない。
+    /// </summary>
+    public bool GestureDisableOnExplorer { get; set; } = false;
+    /// <summary>
+    /// エクスプローラーの上で、このキー（MOD_SHIFT／MOD_CONTROL／MOD_ALT。0＝なし）を押している間はジェスチャを使わず、
+    /// 右ボタンをそのまま通す。同じ修飾キーのジェスチャが登録されていても、エクスプローラーの上ではこちらを優先する。
+    /// </summary>
+    public uint GestureExplorerBypassModifiers { get; set; } = 0;
 
     /// <summary>FrontSwitcher 時代の項目（LunchBox では使わない。自動起動は LunchBox 側の設定）</summary>
     public bool StartWithWindows { get; set; } = false;
@@ -51,6 +61,11 @@ public sealed class SwitcherSettings
         MinimizeWithProcesses ??= new();
         CloseTabPatterns ??= new();
         GestureExcludeProcesses ??= new();
+        // 除外アプリに explorer を入れていた設定（11/25 の暫定対処）は、専用の項目へ移す
+        if (GestureExcludeProcesses.RemoveAll(n => string.Equals(n, "explorer", StringComparison.OrdinalIgnoreCase)) > 0)
+            GestureDisableOnExplorer = true;
+        const uint allowed = HotKeyService.MOD_SHIFT | HotKeyService.MOD_CONTROL | HotKeyService.MOD_ALT;
+        GestureExplorerBypassModifiers &= allowed;
         MouseGestures ??= new();
         MouseGestures.RemoveAll(g => g is null || !GestureBinding.IsValidPattern(g.Pattern));
         GestureStartDistance = Math.Clamp(GestureStartDistance, MinGestureDistance, MaxGestureDistance);

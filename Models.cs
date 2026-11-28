@@ -178,6 +178,8 @@ public sealed class AppSettings
     public int NotifyPlaceMode { get; set; } = 0;
     /// <summary>指定したモニタ（機種:幅x高さ@X,Y）</summary>
     public string NotifyPlaceMonitor { get; set; } = "";
+    /// <summary>LINE（デスクトップ版）の通知も同じモニタへ移す（LINE は Windows の通知を使わず自前で出すため、別扱い）</summary>
+    public bool NotifyPlaceLine { get; set; } = true;
 
     // ---- 年度カレンダー ----
     public bool CalendarEnabled { get; set; } = true;
@@ -200,6 +202,14 @@ public sealed class AppSettings
     public string CalendarHolidayAdds { get; set; } = "";
     /// <summary>祝日の取り消し</summary>
     public string CalendarHolidayRemoves { get; set; } = "";
+
+    // ---- キッズロック（11/23）----
+    public bool KidsLockEnabled { get; set; } = true;
+    /// <summary>開始と解除に使うキー（同じ組み合わせ）。既定は Shift+Win+L（Win+L＝Windows のロックとは別で、登録できることを確認済み）</summary>
+    public uint KidsLockHotKeyModifiers { get; set; } = HotKeyService.MOD_SHIFT | HotKeyService.MOD_WIN;
+    public uint KidsLockHotKeyVirtualKey { get; set; } = 0x4C;
+    /// <summary>ロック画面の下に解除キーを小さく出す</summary>
+    public bool KidsLockShowHint { get; set; } = true;
 
     public bool LayoutAutoRecord { get; set; } = true;
     /// <summary>つなぎ直したとき：0=自動で直前の配置に戻す 1=通知だけ 2=何もしない</summary>

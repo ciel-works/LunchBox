@@ -83,6 +83,7 @@ public partial class SettingsWindow : Window
         HotKeyBox.Text = HotKeyText.Format(_pendingModifiers, _pendingVk);
 
         NotifyEnabledBox.IsChecked = settings.NotifyPlaceEnabled;
+        NotifyLineBox.IsChecked = settings.NotifyPlaceLine;
         NotifyModeBox.SelectedIndex = Math.Clamp(settings.NotifyPlaceMode, 0, 2);
         var notifyMons = NotificationPlacer.ListMonitors().Select(m => new NotifyMonitorItem(m.Key, m.Label)).ToList();
         if (settings.NotifyPlaceMonitor.Length > 0 && !notifyMons.Any(m => m.Key == settings.NotifyPlaceMonitor))
@@ -94,6 +95,13 @@ public partial class SettingsWindow : Window
         NotifyMonitorBox.IsEnabled = NotifyModeBox.SelectedIndex == 0;
         string notifyStatus = (System.Windows.Application.Current as App)?.NotifyPlaceStatus ?? "";
         NotifyStatusText.Text = notifyStatus.Length > 0 ? "いまの状態：" + notifyStatus : "";
+
+        KidsEnabledBox.IsChecked = settings.KidsLockEnabled;
+        _kidsKey = (settings.KidsLockHotKeyModifiers, settings.KidsLockHotKeyVirtualKey);
+        KidsKeyBox.Text = LayoutKeyText(_kidsKey);
+        KidsHintBox.IsChecked = settings.KidsLockShowHint;
+        string kidsStatus = (System.Windows.Application.Current as App)?.KidsLockHotKeyStatus ?? "";
+        KidsKeyStatusText.Text = kidsStatus.Length > 0 ? "いまの状態：" + kidsStatus : "";
 
         CalEnabledBox.IsChecked = settings.CalendarEnabled;
         _calKey = (settings.CalendarHotKeyModifiers, settings.CalendarHotKeyVirtualKey);
@@ -844,6 +852,39 @@ public partial class SettingsWindow : Window
         CalRemovesCountText.Text = Count(CalRemovesBox.Text);
     }
 
+    // ---- キッズロック ----
+    private (uint Mods, uint Vk) _kidsKey;
+
+    private void KidsKeyBox_GotFocus(object sender, RoutedEventArgs e) => KidsKeyBox.Text = "キーを押してください...";
+
+    private void KidsKeyBox_LostFocus(object sender, RoutedEventArgs e) => KidsKeyBox.Text = LayoutKeyText(_kidsKey);
+
+    private void KidsKeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        e.Handled = true;
+        Key key = e.Key switch { Key.System => e.SystemKey, Key.ImeProcessed => e.ImeProcessedKey, _ => e.Key };
+        if (HotKeyText.IsModifierKey(key))
+        {
+            KidsKeyBox.Text = HotKeyText.WithSeparator(HotKeyText.FormatModifiers(HotKeyText.FromWpfModifiers(Keyboard.Modifiers))) + "...";
+            return;
+        }
+        if (key == Key.Escape) { KidsKeyBox.Text = LayoutKeyText(_kidsKey); return; }
+        var (mods, vk) = HotKeyText.FromWpf(key, Keyboard.Modifiers);
+        if (vk == 0) return;
+        // 子どもが偶然押しにくいよう、修飾キーは 2 つ以上
+        if (System.Numerics.BitOperations.PopCount(mods) < 2) { KidsKeyBox.Text = "Ctrl・Alt・Shift・Win のうち 2 つ以上と組み合わせてください"; return; }
+        _kidsKey = (mods, vk);
+        KidsKeyBox.Text = HotKeyText.Format(mods, vk);
+    }
+
+    private void KidsKeyReset_Click(object sender, RoutedEventArgs e)
+    {
+        _kidsKey = (HotKeyService.MOD_SHIFT | HotKeyService.MOD_WIN, 0x4C);   // Shift+Win+L
+        KidsKeyBox.Text = LayoutKeyText(_kidsKey);
+    }
+
+    private void KidsStart_Click(object sender, RoutedEventArgs e) => (System.Windows.Application.Current as App)?.StartKidsLock();
+
     // ---- ウインドウ配置のホットキー ----
     private (uint Mods, uint Vk) _layRestoreKey;
     private (uint Mods, uint Vk) _layRecallKey;
@@ -915,8 +956,12 @@ public partial class SettingsWindow : Window
         _settings.HotKeyModifiers = _pendingModifiers;
         _settings.HotKeyVirtualKey = _pendingVk;
         _settings.NotifyPlaceEnabled = NotifyEnabledBox.IsChecked == true;
+        _settings.NotifyPlaceLine = NotifyLineBox.IsChecked == true;
         _settings.NotifyPlaceMode = Math.Max(0, NotifyModeBox.SelectedIndex);
         _settings.NotifyPlaceMonitor = (NotifyMonitorBox.SelectedItem as NotifyMonitorItem)?.Key ?? "";
+        _settings.KidsLockEnabled = KidsEnabledBox.IsChecked == true;
+        (_settings.KidsLockHotKeyModifiers, _settings.KidsLockHotKeyVirtualKey) = _kidsKey;
+        _settings.KidsLockShowHint = KidsHintBox.IsChecked == true;
         _settings.CalendarEnabled = CalEnabledBox.IsChecked == true;
         (_settings.CalendarHotKeyModifiers, _settings.CalendarHotKeyVirtualKey) = _calKey;
         _settings.CalendarMonitor = Math.Max(0, CalMonitorBox.SelectedIndex);

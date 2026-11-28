@@ -1,8 +1,8 @@
-; LunchBox インストーラ（Inno Setup 6）
+﻿; LunchBox インストーラ（Inno Setup 6）
 ; 先に publish.ps1 で dist\LunchBox.exe を作ってから、このファイルをコンパイルする
 
 #define MyAppName "LunchBox"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Ciel Works"
 #define MyAppURL "https://github.com/ciel-works/LunchBox"
 #define MyAppExeName "LunchBox.exe"
@@ -36,6 +36,7 @@ RestartApplications=no
 Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
 
 [Tasks]
+Name: "startup"; Description: "Windows の起動時に自動で起動する（スタートアップに登録）"; GroupDescription: "追加の設定:"
 Name: "desktopicon"; Description: "デスクトップにアイコンを作る"; GroupDescription: "追加の設定:"; Flags: unchecked
 
 [Files]
@@ -56,7 +57,12 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/IM {#MyAppExeName} /F"; Flags: run
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""LunchBox"" /F"; Flags: runhidden; RunOnceId: "DeleteLunchBoxTask"
 
 [Registry]
-; スタートアップ登録（アプリの設定で付けたもの）をアンインストール時に消す
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "LunchBox"; Flags: uninsdeletevalue dontcreatekey
+; スタートアップ登録：チェックを入れたときはここで登録する（インストール直後に起動しなくても、次のサインインから自動で起動する）
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "LunchBox"; ValueData: """{app}\{#MyAppExeName}"""; Tasks: startup; Flags: uninsdeletevalue
+; チェックを外したときは登録を消す（アプリの設定で付けたものも含む）。アンインストール時にも消す
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "LunchBox"; Tasks: not startup; Flags: deletevalue uninsdeletevalue dontcreatekey
+; インストーラでの選択をアプリの設定に伝える（LunchBox が次の起動時に読んで消す。App.ApplyInstallerStartupChoice）
+Root: HKCU; Subkey: "Software\LunchBox"; ValueType: dword; ValueName: "InstallStartup"; ValueData: "1"; Tasks: startup; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\LunchBox"; ValueType: dword; ValueName: "InstallStartup"; ValueData: "0"; Tasks: not startup; Flags: uninsdeletevalue uninsdeletekeyifempty
 
 ; 設定・履歴（%AppData%\LunchBox）は残す。完全に消したいときは手で削除する
