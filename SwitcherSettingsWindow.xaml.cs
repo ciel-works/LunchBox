@@ -324,6 +324,13 @@ public partial class SwitcherSettingsWindow : Window
         HotKeyBox.Text = HotKeyText.Format(mods, vk);
     }
 
+    private void HotKeyClearButton_Click(object sender, RoutedEventArgs e)
+    {
+        _pendingModifiers = 0;
+        _pendingVk = 0;
+        HotKeyBox.Text = HotKeyText.Format(0, 0);
+    }
+
     // --- 前面ウインドウからプロセス名（と exe パス）を取得 ---
     private async void CaptureButton_Click(object sender, RoutedEventArgs e)
     {
@@ -366,9 +373,12 @@ public partial class SwitcherSettingsWindow : Window
     // --- 保存 / キャンセル ---
     private void SaveButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_pendingVk == 0)
+        // ショートカットキーは未設定でもよい（マウスジェスチャだけで使える）。
+        // 年度カレンダーと同じキーだったときはアプリ側で自動的に外すので、未設定は普通に起こる。
+        // どちらも無いと何も動かないので、そのときだけ知らせる。
+        if (_pendingVk == 0 && GestureEnableCheck.IsChecked != true)
         {
-            Warn("ショートカットキーを設定してください。");
+            Warn("ショートカットキーが未設定で、マウスジェスチャもオフです。\n「基本」タブでショートカットキーを設定するか、「マウスジェスチャ」タブでジェスチャをオンにしてください。");
             return;
         }
         bool bringToFront = BringToFrontCheck.IsChecked == true;

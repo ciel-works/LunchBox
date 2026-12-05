@@ -22,13 +22,17 @@
                     <StackPanel Margin="6">
                         <GroupBox Header="ショートカットキー" Padding="10" Margin="0,4,0,12">
                             <StackPanel>
-                                <TextBlock Text="入力欄をクリックして、登録したいキーの組み合わせを押してください（修飾キー＋通常キー）。"
+                                <TextBlock Text="入力欄をクリックして、登録したいキーの組み合わせを押してください（修飾キー＋通常キー）。マウスジェスチャだけで使う場合は、未設定のままで構いません。"
                                            TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,6"/>
-                                <TextBox x:Name="HotKeyBox" IsReadOnly="True" Height="32"
-                                         VerticalContentAlignment="Center" Padding="6,0"
-                                         Text="(未設定)" Cursor="Hand"
-                                         PreviewKeyDown="HotKeyBox_PreviewKeyDown"
-                                         GotFocus="HotKeyBox_GotFocus" LostFocus="HotKeyBox_LostFocus"/>
+                                <DockPanel>
+                                    <Button x:Name="HotKeyClearButton" DockPanel.Dock="Right" Content="未設定にする"
+                                            Padding="10,0" Margin="6,0,0,0" Click="HotKeyClearButton_Click"/>
+                                    <TextBox x:Name="HotKeyBox" IsReadOnly="True" Height="32"
+                                             VerticalContentAlignment="Center" Padding="6,0"
+                                             Text="(未設定)" Cursor="Hand"
+                                             PreviewKeyDown="HotKeyBox_PreviewKeyDown"
+                                             GotFocus="HotKeyBox_GotFocus" LostFocus="HotKeyBox_LostFocus"/>
+                                </DockPanel>
                             </StackPanel>
                         </GroupBox>
 
